@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SVP Lara Cartridge — Flat-Shaded Polygon Figure and Perspective Floor on the Sega Virtua Processor</title>
+<style>
+:root{
+  --paper:#ffffff; --ink:#141414; --rule:#1a1a1a; --rule-lt:#8a8a8a;
+  --accent:#00539b; --band:#00539b; --alt:#f1f4f8; --note:#fff8e1; --note-ink:#6b5200;
+  --mono:"Menlo","Consolas","Courier New",monospace;
+  --sans:"Helvetica Neue",Helvetica,Arial,sans-serif;
+  --cond:"Roboto Condensed","Arial Narrow",Arial,sans-serif;
+}
+html,body{margin:0;padding:0}
+body{background:#e8e8e8;color:var(--ink);font-family:var(--sans);font-size:13.5px;line-height:1.42;-webkit-font-smoothing:antialiased}
+.sheet{background:var(--paper);max-width:1060px;margin:0 auto;padding:34px 44px 20px;box-shadow:0 0 14px rgba(0,0,0,.25)}
+.sheet + .sheet{margin-top:26px}
+a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
+h1,h2,h3,h4{font-family:var(--sans);margin:0}
+p{margin:.45em 0}
+.small{font-size:11.5px}
+.mono{font-family:var(--mono);font-size:.92em}
+.sm{font-size:11px}
+.num{font-family:var(--mono);text-align:right;padding-right:10px !important}
+strong{font-weight:700}
+/* ---- masthead ---- */
+.mast{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid var(--rule);padding-bottom:6px}
+.logo{line-height:1.05}
+.logo .co{font-size:23px;font-weight:700;letter-spacing:.06em}
+.logo .co b{color:var(--accent)}
+.logo .tag{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:#444}
+.mast .doccls{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:#333;text-align:center;align-self:center}
+.part{text-align:right;line-height:1.05}
+.part .pn{font-size:30px;font-weight:700;color:var(--accent)}
+.part .rev{font-size:11px;color:#333}
+.contact{display:flex;justify-content:space-between;font-size:10.5px;color:#333;padding:4px 0 0;border-bottom:1px solid var(--rule-lt);margin-bottom:14px}
+.title{font-size:21px;font-weight:700;margin:10px 0 2px}
+.subtitle{font-size:13px;color:#222;margin-bottom:12px}
+/* ---- front-matter two column ---- */
+.front{display:grid;grid-template-columns:1fr 1fr;gap:0 34px;border-top:2px solid var(--rule);padding-top:10px}
+@media(max-width:760px){.front{grid-template-columns:1fr}}
+.fh{font-size:13px;font-weight:700;letter-spacing:.05em;margin:6px 0 4px}
+ul.feat{margin:.2em 0 .9em;padding-left:16px}
+ul.feat li{margin:2.5px 0}
+/* ---- sections ---- */
+section{margin-top:22px}
+.sh{font-size:14.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;border-bottom:2px solid var(--rule);padding-bottom:3px;margin-bottom:8px}
+.sh .no{color:var(--accent);margin-right:8px}
+.ssh{font-size:12.5px;font-weight:700;letter-spacing:.03em;margin:12px 0 4px}
+/* ---- tables ---- */
+.twrap{overflow-x:auto}
+table.spec{border-collapse:collapse;width:100%;font-family:var(--cond);font-size:12.5px;font-variant-numeric:tabular-nums}
+table.spec caption{caption-side:top;text-align:left;font-family:var(--sans);font-size:11px;color:#333;padding-bottom:3px}
+table.spec th{border-top:2px solid var(--rule);border-bottom:1px solid var(--rule);text-align:left;padding:4px 8px;font-size:11.5px;letter-spacing:.03em;text-transform:uppercase;background:var(--paper)}
+table.spec td{border-bottom:1px solid #d3d3d3;padding:3.5px 8px;vertical-align:top}
+table.spec tr:last-child td{border-bottom:2px solid var(--rule)}
+table.spec tr.alt td, table.spec tbody tr:nth-child(even).zebra td{background:var(--alt)}
+table.spec .c{text-align:center}
+table.spec .r{text-align:right}
+table.spec td.mono{font-size:11.5px}
+.zebra tbody tr:nth-child(even) td{background:var(--alt)}
+.win td{color:#0a6b2e;font-weight:700}
+.warn td{color:#8a5a00}
+/* ---- figures ---- */
+figure{margin:12px 0;border:1px solid var(--rule-lt);padding:12px 12px 6px;overflow-x:auto}
+figcaption{font-size:11px;color:#333;padding-top:6px;border-top:1px solid #ddd;margin-top:6px}
+figure svg{max-width:100%;height:auto;display:block;margin:0 auto;color:var(--ink)}
+/* ---- callouts ---- */
+.errata{background:var(--note);border:1px solid #d8c26a;color:var(--note-ink);padding:8px 12px;font-size:12.5px;margin:8px 0}
+.errata b{color:#5a4400}
+.pull{border-left:3px solid var(--accent);padding:2px 0 2px 12px;margin:10px 0;color:#222;font-size:13px}
+.footer{display:flex;justify-content:space-between;border-top:2px solid var(--rule);margin-top:26px;padding:6px 0 0;font-size:10px;color:#333}
+.legal{font-size:9.3px;color:#555;margin-top:4px;line-height:1.35}
+.kbd{display:inline-block;border:1px solid #888;border-radius:2px;padding:0 5px;font-family:var(--mono);font-size:11px;background:#f6f6f6}
+/* ---- print / PDF ---- */
+@page{size:letter;margin:11mm 12mm}
+@media print{
+  body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-size:11.5px}
+  .sheet{box-shadow:none;max-width:none;margin:0;padding:0 2mm;page-break-after:always}
+  .sheet:last-of-type{page-break-after:auto}
+  section{page-break-inside:auto}
+  .sh{page-break-after:avoid}.ssh{page-break-after:avoid}
+  figure{page-break-inside:avoid}
+  table.spec{font-size:10.5px}
+  table.spec thead{display:table-header-group}
+  tr{page-break-inside:avoid}
+  .errata{page-break-inside:avoid}
+  .mast{page-break-after:avoid}
+  a{color:var(--accent)}
+  .twrap{overflow:visible}
+  .front{grid-template-columns:1fr 1fr}
+  p{page-break-inside:avoid;orphans:3;widows:3}
+  .footer{page-break-inside:avoid;page-break-before:avoid}
+  table.spec{page-break-inside:avoid}
+}
+/* ---- rev 6: one continuous page, no breaks (owner rule 2026-09-05); the page sizes itself at load ---- */
+@media print{
+  body{font-size:13.5px;background:#fff}
+  .sheet{max-width:1060px;margin:0 auto;padding:34px 44px 20px;page-break-after:auto}
+  .sheet:last-of-type{page-break-after:auto}
+  table.spec{font-size:12.5px;page-break-inside:auto}
+  tr, figure, .errata, p, section{page-break-inside:auto}
+  .front{grid-template-columns:1fr 1fr}
+}
+
+</style>
+<script>
+window.addEventListener('load', function(){
+  function fit(){ var h = Math.ceil(document.documentElement.scrollHeight) + 4;
+    var st = document.createElement('style'); st.textContent = '@page{size:1100px ' + h + 'px;margin:0}'; document.head.appendChild(st); }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit); else fit();
+});
+</script>
+</head>
+<body>
+<div class="sheet">
+<div class="mast">
+  <div class="logo"><div class="co">EPROM<b>FOUNDRY</b> INC.</div>
+  <div class="tag">Vintage Signal Processors &middot; Reissued in Logic</div></div>
+  <div class="doccls">Data Sheet</div>
+  <div class="part"><div class="pn">SVP-LC-1</div><div class="rev">Rev.&nbsp;1.0</div></div>
+</div>
+<div class="contact">
+  <span>Mike Wolak &middot; mike@epromfoundry.com &middot; (512)&nbsp;944-8586</span>
+  <span>Sega Mega Drive cartridge program &middot; SVP (SSP1601) &middot; image SHA-1 7a72f11f</span>
+</div>
+<div class="title">SVP Lara Cartridge &mdash; Flat-Shaded Polygon Figure and Perspective Floor on the Sega Virtua Processor</div>
+<div class="subtitle">A Sega Mega Drive cartridge program in which the SSP1601 of the SVP renders a 15-part, 375-face figure in an 11-pose running cycle, rotating over an infinite treadmill floor, into a 256 x 192 frame buffer of 16 colours, while the 68000 copies each frame to VRAM by DMA at 15 frames per second. The figure data derives from Lara's running animation in the Tomb Raider (1996) PC level file LEVEL1.PHD. Values measured on the SoCKit reference platform running the UMDKv2 SVP cartridge path, in Genesis Plus GX and in the instruction-set simulator ssp16sim.</div>
+<div class="front"><div><div class="fh">HIGHLIGHTS (MEASURED)</div>
+<ul class="feat"><li>15.0 frames per second on the cartridge path and in Genesis Plus GX.</li><li>Runs through the wrap of the 68000's 16-bit command counter at 15 commands a second (image with the counter from 0xFFF0).</li><li>Worst SSP frame 404,675 cycles in ssp16sim: 15.07&nbsp;ms at 26.85&nbsp;MIPS against a 66.7&nbsp;ms frame period.</li><li>SSP output bit-exact against the C reference model: 80 of 80 frames in ssp16sim, 37 of 37 screens in Genesis Plus GX.</li><li>The image rebuilds byte for byte from the repository: SHA-1 7a72f11f75436ed07d734ba7c8479e12ae52698d.</li></ul></div><div><div class="fh">DEVICE</div>
+<div class="twrap"><table class="spec zebra">
+<thead><tr><th>Item</th><th>Value</th></tr></thead><tbody>
+<tr><td>Cartridge image</td><td><span class="mono">svp-lara.bin</span>, 262,144 bytes, SHA-1 <span class="mono">7a72f11f75436ed07d734ba7c8479e12ae52698d</span>, CRC-32 136B87E8</td></tr>
+<tr><td>SSP program</td><td>ROM words 0x0400-0xBFC9, tables included</td></tr>
+<tr><td>Scene</td><td>15 parts, 300 vertices, 375 faces a pose; 11 poses; 3 materials x 4 shades</td></tr>
+<tr><td>Frame buffer</td><td>256 x 192 pixels, 4 bits, two buffers in the SVP DRAM</td></tr>
+<tr><td>Frame transfer</td><td>24,576 bytes by VDP DMA, two 4&nbsp;KB bands a vertical blank</td></tr>
+</tbody></table></div>
+<div class="fh">CONDITIONS</div>
+<div class="twrap"><table class="spec zebra">
+<thead><tr><th>Platform</th><th>Conditions</th></tr></thead><tbody>
+<tr><td>Cartridge path</td><td>SoCKit reference platform, UMDKv2 SVP cartridge path with LX9 SDRAM timing, SSP 26.85&nbsp;MHz, NTSC</td></tr>
+<tr><td>Emulator</td><td>Genesis Plus GX 4fd32ef libretro core, default options</td></tr>
+<tr><td>Simulator</td><td>ssp16sim 1.0.0: instructions and two-cycle instructions, no wait states</td></tr>
+</tbody></table></div></div></div>
+<section>
+<div class="sh"><span class="no">1</span>Requirements</div>
+<p>The program runs only on a cartridge that provides the SVP: the Virtua Racing cartridge's Sega 315-5750 or an FPGA implementation of it, such as the UMDKv2 SVP cartridge image, or an emulator with SVP support (Genesis Plus GX). A flash cartridge without an SVP does not run it: the 68000 sets up the display, shows "FPS&nbsp;&nbsp;0.0" at the top right of a black screen and waits for the SSP's first answer. On the MiSTer Mega Drive core the program requires the SVP status bit fix merged as pull request 95.</p>
+</section>
+<section>
+<div class="sh"><span class="no">2</span>Description</div>
+<p>For command k the SSP clears buffer k &amp; 1, draws the floor of frame k &amp; 63 (horizon, front-to-back lines one pixel a row by depth band, cross-lines one row each), then the 15 parts of pose (k &amp; 0x7FFF) mod 11 far to near by the depth of each part's centre. Per vertex: rotation about Y by 4k/256 turn, tilt of -14 degrees about X, perspective by a reciprocal table. Per face: area cull, light level 0-7 from the rotated normal, colour from a table, one or two triangles filled with the top-left rule through PM4 over-write. It writes k back to XST, which sets bit 0 of 0xA15004.</p>
+<p>The 68000 writes command k + 1 and, while the SSP renders it, copies frame k from the SVP cell-arrange window at 0x390000 to the other VRAM pattern set (six 4&nbsp;KB DMA transfers, two a vertical blank), switches the name table after the fourth vertical blank and polls 0xA15004 for the answer. The command counter runs 1 to 0xFFFF and continues at 1: a 68000 write of XST = 0 does not set the SSP's command flag in the MiSTer SVP, a condition Virtua Racing requires.</p>
+<figure><img src="data:image/png;base64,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" style="max-width:100%;display:block;margin:0 auto"><figcaption><strong>Figure 1.</strong> Capture of the cartridge running on the SoCKit reference platform (UMDKv2 SVP cartridge path, SSP 26.85 MHz): frame counter FPS 15.0.</figcaption></figure>
+</section>
+<section>
+<div class="sh"><span class="no">3</span>Measured Results</div>
+<div class="twrap"><table class="spec zebra">
+<thead><tr><th>Figure</th><th>Cartridge path</th><th>Genesis Plus GX</th><th>ssp16sim</th></tr></thead><tbody>
+<tr><td>Frame rate</td><td>15.0 frames per second</td><td>15.0 frames per second; 1 frame every 4 video frames</td><td>&mdash;</td></tr>
+<tr><td>Command counter wrap (from 0xFFF0)</td><td>runs through, 15 commands a second</td><td>&mdash;</td><td>frames 65520-65535 bit-exact</td></tr>
+<tr><td>SSP frame, frames 1-64</td><td>&mdash;</td><td>&mdash;</td><td>293,458-342,018 instructions, mean 314,532</td></tr>
+<tr><td>SSP cycles, frames 1-64</td><td>&mdash;</td><td>&mdash;</td><td>mean 371,529, maximum 404,675 (15.07&nbsp;ms at 26.85&nbsp;MIPS)</td></tr>
+<tr><td>Bit-exact against the reference model</td><td>&mdash;</td><td>37 of 37 screens; both DRAM buffers of each capture</td><td>80 of 80 frames (1-64, 65520-65535)</td></tr>
+</tbody></table></div>
+<figure><img src="data:image/png;base64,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" style="max-width:100%;display:block;margin:0 auto"><figcaption><strong>Figure 2.</strong> Emulator frame 201 in Genesis Plus GX 4fd32ef through lrshot (make shots), 256 x 224; the screen equals a frame of the reference model.</figcaption></figure>
+</section>
+<section>
+<div class="sh"><span class="no">4</span>Memory Map</div>
+<div class="twrap"><table class="spec zebra">
+<thead><tr><th>Space</th><th>Address</th><th>Content</th></tr></thead><tbody>
+<tr><td>SSP program memory</td><td>0x0400-0xBFC9</td><td>ROM: renderer; SIN (256, Q15), RECIP (1,024), LUT, floor tables, POSEBASE, PARTS, VERTS, FACES</td></tr>
+<tr><td>SVP DRAM</td><td>0x180000-0x185FFF (68000 0x300000)</td><td>frame area, rows 0-191 of 128 words; buffers at word offsets 0 and 64; left pixel in bits 15-12</td></tr>
+<tr><td>68000</td><td>0x390000 + band x 0x2000 + b x 0x1000</td><td>cell-arrange window: band of 32 rows of buffer b as 128 patterns</td></tr>
+<tr><td>VRAM</td><td>0x0000, 0x6000</td><td>pattern sets by frame parity, 768 patterns each</td></tr>
+<tr><td>VRAM</td><td>0xC000, 0xE000</td><td>name tables by parity, planes A and B</td></tr>
+<tr><td>VRAM</td><td>0xC800, 0xCC00, 0xD000, 0xF000</td><td>sprite table, H scroll table, font, blank pattern</td></tr>
+</tbody></table></div>
+</section>
+<section>
+<div class="sh"><span class="no">5</span>Palette</div>
+<div class="twrap"><table class="spec zebra">
+<thead><tr><th>Colour</th><th>Use</th><th>RGB, 3 bits a channel</th><th>CRAM</th></tr></thead><tbody>
+<tr><td>0</td><td>background</td><td>0, 0, 0</td><td>0x0000</td></tr>
+<tr><td>1-4</td><td>material 0, shades 1-4</td><td>(1,1,0) (2,1,1) (2,2,1) (3,2,1)</td><td>0x0022 0x0224 0x0244 0x0246</td></tr>
+<tr><td>5-8</td><td>material 1, shades 1-4</td><td>(2,2,1) (3,3,2) (4,3,2) (5,4,3)</td><td>0x0244 0x0466 0x0468 0x068A</td></tr>
+<tr><td>9-12</td><td>material 2, shades 1-4</td><td>(3,2,1) (5,3,2) (6,4,2) (7,5,3)</td><td>0x0246 0x046A 0x048C 0x06AE</td></tr>
+<tr><td>13, 14, 15</td><td>floor, horizon, unused</td><td>(0,7,2) (0,3,1) (0,2,1)</td><td>0x04E0 0x0260 0x0240</td></tr>
+</tbody></table></div>
+</section>
+<section>
+<div class="sh"><span class="no">6</span>Build and Checks</div>
+<ol style="margin:.2em 0 .9em;padding-left:22px"><li><span class="mono">make</span> with the external tools SSP16AS (ssp16as from github.com/mikewolak/ssp16as, 65ba3b7 or later, MIT) and M68K (m68k-elf-gcc 16.2.0) builds <span class="mono">gen/svp-lara.bin</span> from <span class="mono">cart/</span> and the committed figure data <span class="mono">data/</span>; <span class="mono">make verify</span> compares it with the release image <span class="mono">rom/svp-lara.bin</span>: equal.</li><li><span class="mono">make check</span>: ssp16sim against the reference model meshref for frames 1-64 and 65520-65535, buffer k &amp; 1 compared pixel by pixel and the other buffer against zero: 80 of 80 equal.</li><li><span class="mono">make shots CORE=...</span>: 37 Genesis Plus GX captures matched against the 704 reference frames of the full cycle: 37 of 37 screens equal.</li><li><span class="mono">make extract LARA_PHD=...</span>: mkmesh regenerates <span class="mono">data/</span> from Tomb Raider (PC) <span class="mono">DATA/LEVEL1.PHD</span> (2,533,634 bytes, SHA-1 80615675d774f027f97f5248fda25671e652294f): both files equal byte for byte.</li></ol>
+</section>
+<div class="footer">
+  <span>Rev.&nbsp;1.0 &nbsp;|&nbsp; SVP-LC-1 SVP Lara Cartridge</span>
+  <span>Epromfoundry Inc. &mdash; Austin, TX &mdash; (512)&nbsp;944-8586</span>
+  <span>svp-lara-cart</span>
+</div>
+<div class="legal">Program, tools and document by Mike Wolak, EPROM Foundry Inc., project svp-lara-cart, licensed under GPL-3.0; libretro.h is the RetroArch team's (MIT); the polygon scan conversion of polyfill.c is ported from Pillow 11.3.0 (MIT-CMU). The figure data derives from Tomb Raider (1996) PC level data of Core Design Ltd. and Eidos Interactive, altered and distributed for demonstration. Genesis Plus GX is the work of Charles MacDonald, Eke-Eke and Grazvydas Ignotas under its own licence. Sega, Mega Drive and Virtua Processor are names of Sega Corporation.</div>
+<div class="endspacer" style="height:8px"></div>
+</div>
+</body></html>

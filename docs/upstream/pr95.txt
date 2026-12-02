@@ -1,0 +1,86 @@
+SVP: keep SA when the 68000 reads 0xA15004 on the clock the SSP writes XST
+https://github.com/MiSTer-devel/MegaDrive_MiSTer/pull/95
+merged 2026-11-24T06:05:17Z as 1b3f21f4dc958a3e133c40e1828ba531b87a56f9
+
+SVP: keep SA when the 68000 reads 0xA15004 on the clock the SSP writes XST
+
+Cause
+
+In rtl/SVP/SVP.vhd, one clocked process drives SA (bit 0 of the status
+register at 0xA15004). Its SSP section sets SA when the SSP writes XST
+(SSP_ESB = '1', EN = '1', SSP_R_NW = '0', SSP_EA = "011",
+SSP_ST56(1) = '0'). Its 68000 bus section, which comes later in the
+process, clears SA on a 68000 read of 0xA15004. When both happen on the
+same clock, the later assignment wins, so SA stays 0 and the SSP's
+"answer ready" is lost.
+
+Failure mode
+
+A 68000 program that writes a command to XST and then polls 0xA15004
+bit 0 for the answer, while the SSP waits for the next command on EXT0
+bit 1, deadlocks when the race hits: each side waits for the other. The
+picture freezes. Whether the race hits depends on the exact cycle
+alignment of the two loops, so a program can run for hundreds of frames
+before it stops. No failure of Virtua Racing has been seen. The
+failure was found with homebrew SVP programs that wait on SVP_STAT
+bit 0 after each command.
+
+Fix
+
+On a 68000 read of 0xA15004, the clear now yields to an SSP write of
+XST on the same clock:
+
+    BUS_DO <= "00000000000000" & CA & SA;
+    if not (SSP_ESB = '1' and EN = '1' and SSP_R_NW = '0' and SSP_EA = "011" and SSP_ST56(1) = '0') then
+        SA <= '0';
+    end if;
+
+The value the 68000 reads on that clock does not change (SA before the
+write). The next read returns SA = 1, and that read clears it as
+before. The opposite pair is already handled correctly: a 68000 write
+of XST sets CA, an SSP read of EXT0 clears it, and the bus section
+comes later in the process. The change is one condition. Resource use
+is unchanged except for one gate on the SA enable.
+
+How to reproduce
+
+1. Directed test (no ROM; GHDL 6.0.0, on this repository at 8f2716f):
+     sim/svp_race/run.sh                       # this branch: PASS, exit 0
+     git show HEAD~1:rtl/SVP/SVP.vhd > /tmp/SVP_old.vhd
+     sim/svp_race/run.sh /tmp/SVP_old.vhd      # previous line: assertion failure, exit 1
+   The test runs a four-instruction SSP program (ldi ST, 0; ldi A,
+   0x1234; ld EXT3, A; bra always to itself) from a ROM held in the
+   testbench. The 68000 side reads 0xA15004 back to back, starting at
+   24 different clock offsets. An offset is lost when no read sees
+   SA = 1. Results: with the fix, 0 of 24 lost; with the previous line,
+   8 of 24 lost. sim_ram.vhd holds behavioural models of spram and
+   mlab, so the test does not need altera_mf.
+
+2. Test cartridge: svp_mesh_demo.bin, 262,144 bytes, CRC-32 D73F98CC,
+   SHA-256 40ab0f0fe62938211633bf40e06206bfe1d62ea99efbe646602e3bdb78b94e6f,
+   homebrew, no game data:
+   https://github.com/mikewolak/MegaDrive_MiSTer/releases/download/svp-race-test-cart/svp_mesh_demo.bin
+   A rotating figure over a scrolling perspective floor, rendered by the
+   SSP; the 68000 commands each frame through XST and polls 0xA15004 bit 0
+   for the answer. Header serial "MK-1229 " (this core's SVP detection) and
+   "SV" at 0x1C8.
+   - Genesis Plus GX (libretro, 4fd32ef): 15 frames/s, run to video
+     frame 900; frames 1-64 byte-identical to the cartridge's reference
+     model.
+   - Full-system simulation of this core (68000, VDP, SVP, cartridge in
+     external memory), with an earlier build of the same program (same
+     68000 polling loop): with the previous line the picture stops after
+     video frame 554, with the SSP looping at 0x041A-0x041D waiting for
+     EXT0 bit 1 and the 68000 at 0x0202DC-0x0202E8 reading 0xA15004; with
+     this change, 600 frames run and the picture changes 109 times.
+   - An FPGA port of this core, with a cartridge built from the same
+     source and a different figure: with the previous line it stops after
+     about one rotation; with this change it runs without stopping at 15
+     frames/s.
+   - PicoDrive and MAME map the SVP only for Virtua Racing itself
+     (PicoDrive: "Virtua Racing" at 0x150 and the SSP code "OHMP" at
+     0x810; MAME: its software list, or a 2 MB image named Virtua Racing),
+     so they do not run this cartridge.
+
+Not tested: a build of this core in Quartus or on a MiSTer DE10-Nano.
+

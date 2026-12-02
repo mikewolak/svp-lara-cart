@@ -1,0 +1,231 @@
+diff --git a/rtl/SVP/SVP.vhd b/rtl/SVP/SVP.vhd
+index df41d78..7dee4fc 100644
+--- a/rtl/SVP/SVP.vhd
++++ b/rtl/SVP/SVP.vhd
+@@ -262,7 +262,11 @@ begin
+ 									BUS_DO <= XST;
+ 								when "010" =>
+ 									BUS_DO <= "00000000000000" & CA & SA;
+-									SA <= '0';
++									-- The read clears SA, except on the clock the SSP writes XST: that write sets SA
++									-- above, and this later assignment would otherwise discard it.
++									if not (SSP_ESB = '1' and EN = '1' and SSP_R_NW = '0' and SSP_EA = "011" and SSP_ST56(1) = '0') then
++										SA <= '0';
++									end if;
+ 								when others =>
+ 									BUS_DO <= (others => '0');
+ 							end case; 
+diff --git a/sim/svp_race/run.sh b/sim/svp_race/run.sh
+new file mode 100755
+index 0000000..75049fd
+--- /dev/null
++++ b/sim/svp_race/run.sh
+@@ -0,0 +1,13 @@
++#!/bin/sh
++# Directed test of the SVP status race (tb_svp_race.vhd), GHDL.  Optional argument: the SVP.vhd to test
++# (default ../../rtl/SVP/SVP.vhd).  Exit status 0 when every start offset sees SA.
++set -e
++D=$(cd "$(dirname "$0")" && pwd)
++R="$D/../../rtl/SVP"
++SVP=${1:-$R/SVP.vhd}
++W=$(mktemp -d)
++trap 'rm -rf "$W"' EXIT
++F="--std=08 -fsynopsys --workdir=$W"
++ghdl -a $F "$D/sim_ram.vhd" "$R/SSP160x_PKG.vhd" "$R/SSP160x.vhd" "$SVP" "$D/tb_svp_race.vhd"
++ghdl -e $F -o "$W/tb_svp_race" tb_svp_race
++"$W/tb_svp_race" --assert-level=failure --ieee-asserts=disable-at-0
+diff --git a/sim/svp_race/sim_ram.vhd b/sim/svp_race/sim_ram.vhd
+new file mode 100644
+index 0000000..9118f00
+--- /dev/null
++++ b/sim/svp_race/sim_ram.vhd
+@@ -0,0 +1,77 @@
++-- Behavioural models of the spram and mlab entities (rtl/bram.vhd, rtl/mlab.vhd) for simulation without the
++-- altera_mf library.  Same entity names, generics and ports.
++--   spram: address registered, output unregistered, read-during-write returns the new data.
++--   mlab:  write registered, read address and output unregistered.
++library ieee;
++use ieee.std_logic_1164.all;
++use ieee.numeric_std.all;
++
++entity spram is
++	generic (
++		addr_width    : integer := 8;
++		data_width    : integer := 8;
++		mem_init_file : string := " ";
++		mem_name      : string := "MEM"
++	);
++	port (
++		clock   : in  std_logic;
++		address : in  std_logic_vector(addr_width-1 downto 0);
++		data    : in  std_logic_vector(data_width-1 downto 0) := (others => '0');
++		enable  : in  std_logic := '1';
++		wren    : in  std_logic := '0';
++		q       : out std_logic_vector(data_width-1 downto 0);
++		cs      : in  std_logic := '1'
++	);
++end entity;
++
++architecture sim of spram is
++	type mem_t is array (0 to 2**addr_width-1) of std_logic_vector(data_width-1 downto 0);
++	signal mem : mem_t := (others => (others => '0'));
++	signal ra  : integer range 0 to 2**addr_width-1 := 0;
++begin
++	process (clock) begin
++		if rising_edge(clock) then
++			if enable = '1' then
++				if wren = '1' and cs = '1' then
++					mem(to_integer(unsigned(address))) <= data;
++				end if;
++				ra <= to_integer(unsigned(address));
++			end if;
++		end if;
++	end process;
++	q <= mem(ra) when cs = '1' else (others => '1');
++end architecture;
++
++library ieee;
++use ieee.std_logic_1164.all;
++use ieee.numeric_std.all;
++
++entity mlab is
++	generic (
++		addr_width    : integer := 8;
++		data_width    : integer := 8
++	);
++	port (
++		clock     : in  std_logic;
++		rdaddress : in  std_logic_vector(addr_width-1 downto 0);
++		wraddress : in  std_logic_vector(addr_width-1 downto 0);
++		data      : in  std_logic_vector(data_width-1 downto 0) := (others => '0');
++		wren      : in  std_logic := '0';
++		q         : out std_logic_vector(data_width-1 downto 0);
++		cs        : in  std_logic := '1'
++	);
++end entity;
++
++architecture sim of mlab is
++	type mem_t is array (0 to 2**addr_width-1) of std_logic_vector(data_width-1 downto 0);
++	signal mem : mem_t := (others => (others => '0'));
++begin
++	process (clock) begin
++		if rising_edge(clock) then
++			if wren = '1' and cs = '1' then
++				mem(to_integer(unsigned(wraddress))) <= data;
++			end if;
++		end if;
++	end process;
++	q <= mem(to_integer(unsigned(rdaddress))) when cs = '1' else (others => '1');
++end architecture;
+diff --git a/sim/svp_race/tb_svp_race.vhd b/sim/svp_race/tb_svp_race.vhd
+new file mode 100644
+index 0000000..ec66cfa
+--- /dev/null
++++ b/sim/svp_race/tb_svp_race.vhd
+@@ -0,0 +1,106 @@
++-- Directed test of the SVP status handshake: the SSP's write of XST sets SA (bit 0 of 0xA15004) and the 68000's
++-- read of 0xA15004 clears it.  The SSP runs a four-instruction program from a ROM held in this file:
++--   0400  0840 0000   ldi ST, 0x0000
++--   0402  0830 1234   ldi A, 0x1234
++--   0404  00B3        ld EXT3, A          (the write of XST)
++--   0405  4C00 0405   bra always, 0x0405
++-- ROM_ACK follows ROM_REQ two clocks later; CE toggles every clock as system.sv drives it.  For each start offset
++-- d = 0 .. 23 clocks the test resets the SVP, waits d clocks, then reads 0xA15004 back to back (BUS_SEL held until
++-- DTACK_N is low, then released for one clock) for 3,000 clocks.  An offset is lost when no read returns SA = 1:
++-- the SSP's write fell on the clock of a read and was discarded.  Every offset must see SA.
++library ieee;
++use ieee.std_logic_1164.all;
++use ieee.numeric_std.all;
++
++entity tb_svp_race is
++end entity;
++
++architecture sim of tb_svp_race is
++	signal clk     : std_logic := '0';
++	signal ce      : std_logic := '0';
++	signal rst_n   : std_logic := '0';
++	signal bus_a   : std_logic_vector(23 downto 1) := (others => '0');
++	signal bus_do  : std_logic_vector(15 downto 0);
++	signal bus_sel : std_logic := '0';
++	signal dtack_n : std_logic;
++	signal rom_a   : std_logic_vector(20 downto 1);
++	signal rom_di  : std_logic_vector(15 downto 0) := (others => '0');
++	signal rom_req : std_logic;
++	signal rom_ack : std_logic := '0';
++	signal rom_dly : integer range 0 to 2 := 0;
++	signal done    : boolean := false;
++
++	type prog_t is array (0 to 7) of std_logic_vector(15 downto 0);
++	constant PROG : prog_t := (x"0840", x"0000", x"0830", x"1234", x"00B3", x"4C00", x"0405", x"0000");
++begin
++	clk <= not clk after 9.312 ns when not done;      -- 53.69 MHz
++
++	process (clk) begin
++		if rising_edge(clk) then
++			ce <= rst_n and not ce;
++		end if;
++	end process;
++
++	dut : entity work.SVP
++	port map(
++		CLK => clk, CE => ce, RST_N => rst_n, ENABLE => '1',
++		BUS_A => bus_a, BUS_DO => bus_do, BUS_DI => (others => '0'), BUS_SEL => bus_sel, BUS_RNW => '1',
++		BUS_DTACK_N => dtack_n, DMA_ACTIVE => '0',
++		ROM_A => rom_a, ROM_DI => rom_di, ROM_REQ => rom_req, ROM_ACK => rom_ack,
++		DRAM_A => open, DRAM_DI => (others => '0'), DRAM_DO => open, DRAM_WE => open
++	);
++
++	-- program ROM, word addresses 0x0400-0x0407
++	process (clk)
++		variable wa : unsigned(19 downto 0);
++	begin
++		if rising_edge(clk) then
++			if rom_req /= rom_ack and rom_dly = 0 then
++				rom_dly <= 2;
++			elsif rom_dly = 1 then
++				wa := unsigned(rom_a);
++				if wa >= x"00400" and wa < x"00408" then
++					rom_di <= PROG(to_integer(wa(2 downto 0)));
++				else
++					rom_di <= (others => '0');
++				end if;
++				rom_ack <= rom_req;
++				rom_dly <= 0;
++			elsif rom_dly /= 0 then
++				rom_dly <= rom_dly - 1;
++			end if;
++		end if;
++	end process;
++
++	process
++		variable k, lost, first : integer;
++		variable seen : boolean;
++	begin
++		lost := 0; first := -1;
++		for d in 0 to 23 loop
++			rst_n <= '0'; bus_sel <= '0';
++			for i in 1 to 8 loop wait until rising_edge(clk); end loop;
++			rst_n <= '1';
++			for i in 1 to d loop wait until rising_edge(clk); end loop;
++			seen := false; k := 0;
++			while k < 3000 loop
++				bus_a <= std_logic_vector(to_unsigned(16#50A802#, 23));    -- 0xA15004
++				bus_sel <= '1';
++				wait until rising_edge(clk); k := k + 1;
++				while dtack_n = '1' loop wait until rising_edge(clk); k := k + 1; end loop;
++				if bus_do(0) = '1' then seen := true; end if;
++				bus_sel <= '0';
++				wait until rising_edge(clk); k := k + 1;
++			end loop;
++			if not seen then
++				lost := lost + 1;
++				if first < 0 then first := d; end if;
++			end if;
++		end loop;
++		report "SVP status race: offsets 24, lost " & integer'image(lost) & ", first lost offset " & integer'image(first);
++		assert lost = 0 report "SVP status race: SA set by the SSP's XST write was discarded" severity failure;
++		report "SVP status race: PASS";
++		done <= true;
++		wait;
++	end process;
++end architecture;
