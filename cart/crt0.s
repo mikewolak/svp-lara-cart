@@ -62,3 +62,21 @@ trap_loop:
 vint:
         addq.l  #1, vbl_count
         rte
+
+| dma_go(cmd): writes the VDP command cmd that starts a DMA and returns when the VDP reports the DMA finished (status
+| bit 1).  In .data: copied to work RAM by the start-up code and executed there, so the 68000 fetches no cartridge
+| word while the VDP reads the cartridge (Sega: the instruction that starts a DMA runs from RAM).
+        .data
+        .globl  dma_go
+        .even
+dma_go:
+        move.l  4(%sp), %d0
+        move.w  %sr, -(%sp)             | interrupts masked: their handlers are in the cartridge (a pending vertical
+        move.w  #0x2700, %sr            | blank interrupt is taken after the DMA, and counted)
+        move.l  %d0, 0xC00004
+1:      move.w  0xC00004, %d1
+        btst    #1, %d1
+        bne.s   1b
+        move.w  (%sp)+, %sr
+        rts
+        .text

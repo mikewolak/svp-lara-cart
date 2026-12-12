@@ -39,7 +39,7 @@
 #define BAND_BYTES 0x1000u
 #define FRAME_VBLANKS 4u                    /* 15 frames a second at 60 Hz */
 
-static volatile uint32_t dma_cmd;           /* the DMA-starting command word is written from RAM */
+void dma_go(uint32_t cmd);                  /* crt0.s: starts a DMA from work RAM, returns when it is finished */
 volatile uint32_t vbl_count;                /* vertical blanks: incremented by the level 6 interrupt (crt0.s vint) */
 
 #define FONT_BASE 0xD000u
@@ -106,8 +106,7 @@ static void dma_svp_to_vram(uint32_t src, uint32_t dst, uint32_t bytes)
     vdp_reg(0x15, s & 0xFFu);
     vdp_reg(0x16, (s >> 8) & 0xFFu);
     vdp_reg(0x17, (s >> 16) & 0x7Fu);
-    dma_cmd = 0x40000080u | ((dst & 0x3FFFu) << 16) | (dst >> 14);
-    VDP_CTRL32 = dma_cmd;
+    dma_go(0x40000080u | ((dst & 0x3FFFu) << 16) | (dst >> 14));
     vram_addr(dst);                         /* the first word again, by the CPU */
     VDP_DATA = *(volatile uint16_t *)src;
 }
