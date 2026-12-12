@@ -8,7 +8,11 @@
 vectors:
         .long   0x00FFFE00              | initial SSP
         .long   _start                  | reset PC
-        .rept   62
+        .rept   28                      | vectors 2..29
+        .long   trap_loop
+        .endr
+        .long   vint                    | vector 30 (0x78): level 6, the VDP's vertical blank interrupt
+        .rept   33                      | vectors 31..63
         .long   trap_loop
         .endr
 
@@ -53,3 +57,8 @@ _start:
 5:      jsr     main
 trap_loop:
         bra.s   trap_loop
+
+| level 6: count vertical blanks (main.c vbl_count)
+vint:
+        addq.l  #1, vbl_count
+        rte

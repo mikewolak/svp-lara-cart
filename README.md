@@ -14,8 +14,8 @@ Sega Mega Drive cartridge program for the Sega Virtua Processor (SVP, Samsung SS
 
 The program runs only on a cartridge that provides the SVP: the Virtua Racing cartridge's Sega 315-5750 or an FPGA
 implementation of it, such as the UMDKv2 SVP cartridge image, or an emulator with SVP support (Genesis Plus GX).  A
-flash cartridge without an SVP does not run it: the 68000 sets up the display, shows "FPS  0.0" at the top right of
-a black screen and waits for the SSP's first answer.  On the MiSTer Mega Drive core the program requires the status
+flash cartridge without an SVP does not run it: the 68000 sets up the display, shows "FRAME 0000000000" and "FPS  0.0" in the top
+corners of a black screen and waits for the SSP's first answer.  On the MiSTer Mega Drive core the program requires the status
 bit fix merged as pull request 95 (`docs/upstream/`).
 
 ## 2 Features
@@ -32,7 +32,7 @@ bit fix merged as pull request 95 (`docs/upstream/`).
 | Display | H32, 256 x 224; viewport 256 x 192 at rows 16-207 on planes A and B, palette line 0 |
 | Frame transfer | 24,576 bytes a frame by VDP DMA in six 4 KB transfers, two a vertical blank |
 | Frame rate | 15 frames per second at 60 Hz (4 vertical blanks a frame) |
-| On-screen figures | "FPS dd.d" in 8 sprites at the top right |
+| On-screen figures | "FRAME dddddddddd" (frames shown, 32 bits) at the top left, "FPS dd.d" at the top right, background tiles of name table row 1 |
 | Host tools | strict C99, `getopt()`, GNU command-line form: data generator, ROM finisher, reference model, comparator, instruction-set simulator, libretro capture tool |
 | Licence | GPL-3.0 (`LICENSE`); `tools/include/libretro.h` MIT; the scan conversion of `tools/polyfill.c` MIT-CMU (Pillow); `data/` and `rom/` contain figure data derived from Tomb Raider (section 10) |
 
@@ -62,8 +62,9 @@ buffer, and copies frame k from the SVP DRAM to VRAM by DMA from the cell-arrang
 vertical blank; after the fourth vertical blank it switches the name table of planes A and B to the new pattern set
 and waits for the SSP's answer (0xA15004 bit 0).  DMA from the SVP is one word late (svpdoc.txt section 4): the source
 address is the intended address + 2 and the CPU writes the first word of each transfer again.  Vertical blanks are
-polled from the VDP status register; the program uses no interrupts.  The frame counter: once at least one second of
-vertical blanks has passed at an SSP answer, fps = rate x frames / blanks, rounded to one decimal.
+counted by the level 6 interrupt (VDP register 1 bit 5), so none is missed; the waits compare against that count.
+The frame rate: once at least one second of vertical blanks has passed at an SSP answer, fps = rate x frames /
+blanks, rounded to one decimal; the frame count is the number of frames shown, 32 bits unsigned.
 
 The command counter runs 1, 2, .. 0xFFFF, 1: a 68000 write of XST = 0 does not set the SSP's command flag in the
 MiSTer SVP (`docs/upstream/README.md`, section 5).
@@ -79,7 +80,7 @@ MiSTer SVP (`docs/upstream/README.md`, section 5).
 | 68000 | 0x390000 + band x 0x2000 + b x 0x1000 | cell-arrange window: a 32-row band of buffer b as 128 patterns, column-major in 4-pattern columns |
 | VRAM | 0x0000, 0x6000 | pattern sets of frame parity 0 and 1, 768 patterns each |
 | VRAM | 0xC000, 0xE000 | name tables by parity (planes A and B) |
-| VRAM | 0xC800, 0xCC00, 0xD000, 0xF000 | sprite table, H scroll table, 5 x 7 font (15 patterns), blank pattern |
+| VRAM | 0xC800, 0xCC00, 0xD000, 0xF000 | sprite table (unused), H scroll table, 5 x 7 font (19 patterns), blank pattern |
 
 ### 3.4 Figure Data
 

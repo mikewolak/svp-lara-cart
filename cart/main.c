@@ -13,11 +13,13 @@
  * DMA from the SVP is one word late (svpdoc.txt section 4): the source is the intended address + 2; the first word of
  * each transfer is written again by the CPU, read through the same window.
  *
- * Frame rate counter: 8 sprites "FPS dd.d" at screen x 188..251, rows 4..11 (above the viewport, outside the SSP
- * frame buffer), 5 x 7 font in 15 patterns at VRAM 0xD000 (pattern 0x680), colour 1 of palette line 1.  Vertical
- * blanks are counted by polling the VDP status (bit 3) in every wait; at each SSP answer the frame count rises, and
- * once at least one second of blanks (60 NTSC, 50 PAL: status bit 0) has passed, fps = rate * frames / blanks,
- * rounded to one decimal, and the sprites' patterns are rewritten.
+ * Status line: name table row 1 (screen rows 8..15, above the viewport) of both name tables, fixed width: "FRAME
+ * dddddddddd" in the left corner (columns 0..15), "FPS dd.d" in the right corner (columns 24..31); 5 x 7 font in
+ * 19 patterns at VRAM 0xD000 (pattern
+ * 0x680), colour 1 of palette line 1.  Vertical blanks are counted by the level 6 interrupt (crt0.s vint, VDP
+ * register 1 bit 5), so none is missed; fps = rate * frames / blanks over at least one second of blanks (60 NTSC, 50
+ * PAL: status bit 0), rounded to one decimal.  FRAME is the count of frames shown, 32 bits unsigned, ten digits with
+ * leading zeros, 0 again after 4294967295.
  */
 #include <stdint.h>
 #include "palette.h"
@@ -38,46 +40,37 @@
 #define FRAME_VBLANKS 4u                    /* 15 frames a second at 60 Hz */
 
 static volatile uint32_t dma_cmd;           /* the DMA-starting command word is written from RAM */
-static uint32_t vbl_total;                  /* vertical blanks seen */
-static unsigned vb_prev;
+volatile uint32_t vbl_count;                /* vertical blanks: incremented by the level 6 interrupt (crt0.s vint) */
 
 #define FONT_BASE 0xD000u
 #define FONT_PAT  (FONT_BASE >> 5)
-#define SAT       0xC800u
-#define FPS_X     188u
-#define FPS_Y     4u
-enum { G_DOT = 10, G_F, G_P, G_S, G_SP };
-static const uint8_t font5x7[15][7] = {
+#define STATUS_ROW 1u
+enum { G_DOT = 10, G_F, G_P, G_S, G_SP, G_R, G_A, G_M, G_E, G_COUNT };
+static const uint8_t font5x7[G_COUNT][7] = {
     {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E}, {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E}, {0x0E,0x11,0x01,0x02,0x04,0x08,0x1F},
     {0x1F,0x02,0x04,0x02,0x01,0x11,0x0E}, {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02}, {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E},
     {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E}, {0x1F,0x01,0x02,0x04,0x08,0x08,0x08}, {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E},
     {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C}, {0x00,0x00,0x00,0x00,0x00,0x0C,0x0C}, {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10},
-    {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10}, {0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E}, {0,0,0,0,0,0,0} };
+    {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10}, {0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E}, {0,0,0,0,0,0,0},
+    {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11}, {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11}, {0x11,0x1B,0x15,0x15,0x11,0x11,0x11},
+    {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F} };
 
 static void vdp_reg(unsigned r, unsigned v) { VDP_CTRL = (uint16_t)(0x8000u | (r << 8) | (v & 0xFFu)); }
 
 static void vram_addr(uint32_t a) { VDP_CTRL32 = 0x40000000u | ((a & 0x3FFFu) << 16) | (a >> 14); }
 static void cram_addr(uint32_t a) { VDP_CTRL32 = 0xC0000000u | ((a & 0x3FFFu) << 16) | (a >> 14); }
 
-static void wait_vblank(void)
+static void wait_vblank(void)              /* to the start of the next vertical blank */
 {
-    while (VDP_CTRL & 8u) ;
-    while (!(VDP_CTRL & 8u)) ;
-    vbl_total++; vb_prev = 1u;
-}
-
-static void poll_vb(void)
-{
-    unsigned st = VDP_CTRL & 8u;
-    if (st && !vb_prev) vbl_total++;
-    vb_prev = st;
+    uint32_t v = vbl_count;
+    while (vbl_count == v) ;
 }
 
 static void font_init(void)
 {
     unsigned g, r;
     vram_addr(FONT_BASE);
-    for (g = 0; g < 15u; g++)
+    for (g = 0; g < G_COUNT; g++)
         for (r = 0; r < 8u; r++) {
             unsigned bits = r ? font5x7[g][r - 1u] : 0u, w0 = 0, w1 = 0, p;
             for (p = 1; p <= 5u; p++)                  /* pixel p shows font column p - 1; pixels 0, 6, 7 blank */
@@ -89,19 +82,19 @@ static void font_init(void)
         }
 }
 
-static void fps_text(unsigned fps10)                /* "FPS dd.d", right-aligned, fixed width */
+static void status_text(unsigned fps10, uint32_t shown)   /* the status row of both name tables, 32 columns */
 {
-    uint8_t g[8]; unsigned i;
+    uint8_t g[32]; unsigned i, n;
     if (fps10 > 999u) fps10 = 999u;
-    g[0] = G_F; g[1] = G_P; g[2] = G_S; g[3] = G_SP;
-    g[4] = fps10 >= 100u ? (uint8_t)(fps10 / 100u) : G_SP;
-    g[5] = (uint8_t)(fps10 / 10u % 10u); g[6] = G_DOT; g[7] = (uint8_t)(fps10 % 10u);
-    for (i = 0; i < 8u; i++) {
-        vram_addr(SAT + 8u * i);
-        VDP_DATA = (uint16_t)(128u + FPS_Y);
-        VDP_DATA = (uint16_t)(i < 7u ? i + 1u : 0u);   /* 1 x 1 cell, link */
-        VDP_DATA = (uint16_t)(0x8000u | 0x2000u | (FONT_PAT + g[i]));
-        VDP_DATA = (uint16_t)(128u + FPS_X + 8u * i);
+    for (i = 0; i < 32u; i++) g[i] = G_SP;
+    g[0] = G_F; g[1] = G_R; g[2] = G_A; g[3] = G_M; g[4] = G_E;                  /* columns 0..15 */
+    for (i = 15u; i >= 6u; i--) { g[i] = (uint8_t)(shown % 10u); shown /= 10u; }
+    g[24] = G_F; g[25] = G_P; g[26] = G_S;                                       /* columns 24..31 */
+    g[28] = fps10 >= 100u ? (uint8_t)(fps10 / 100u) : G_SP;
+    g[29] = (uint8_t)(fps10 / 10u % 10u); g[30] = G_DOT; g[31] = (uint8_t)(fps10 % 10u);
+    for (n = 0; n < 2u; n++) {
+        vram_addr((n ? NT1 : NT0) + 64u * STATUS_ROW);
+        for (i = 0; i < 32u; i++) VDP_DATA = (uint16_t)(0x8000u | 0x2000u | (FONT_PAT + g[i]));
     }
 }
 
@@ -138,14 +131,14 @@ static void svp_command(uint16_t k) { SVP_XST = k; }
 #ifndef SVP_K_START
 #define SVP_K_START 1u                      /* first frame number (a test build starts near the counter's wrap) */
 #endif
-static void svp_wait(void) { while (!(SVP_STAT & 1u)) poll_vb(); }
+static void svp_wait(void) { while (!(SVP_STAT & 1u)) ; }
 
 int main(void)
 {
     static const uint8_t regs[] = { 0x04, 0x54, NT0 >> 10, 0x00, NT0 >> 13, 0xC800u >> 9, 0x00, 0x00, 0x00, 0x00,
                                     0xFF, 0x00, 0x00, 0xCC00u >> 10, 0x00, 0x02, 0x00, 0x00, 0x00 };
-    unsigned i, vb = 0, frames = 0, rate;
-    uint32_t vbl_base;
+    unsigned i, vb = 0, frames = 0, rate, fps10 = 0;
+    uint32_t vbl_base, shown = 0;
     uint16_t k;
     (void)VDP_CTRL;
     for (i = 0; i < sizeof regs; i++) vdp_reg(i, regs[i]);
@@ -156,17 +149,18 @@ int main(void)
     for (i = 0; i < 16u; i++) VDP_DATA = palette0[i];
     VDP_DATA = 0; VDP_DATA = 0x0EEE;        /* palette line 1: colour 1 white (FPS text) */
     font_init();
-    fps_text(0);
     name_table(NT0, 0);
     name_table(NT1, SET1_BASE >> 5);
+    status_text(0, 0);
     VDP_CTRL32 = 0x40000010u; VDP_DATA = 0; VDP_DATA = 0;   /* VSRAM 0 */
-    vdp_reg(1, 0x54);
+    vdp_reg(1, 0x74);                       /* display on, vertical blank interrupt on */
+    __asm__ volatile ("move.w #0x2500, %%sr" ::: "cc");
 
     rate = (VDP_CTRL & 1u) ? 50u : 60u;
     k = SVP_K_START;
     svp_command(k);
     svp_wait();
-    vbl_base = vbl_total;
+    vbl_base = vbl_count;
     for (;;) {
         unsigned b = k & 1u, band;
         uint32_t set = b ? SET1_BASE : 0u;
@@ -181,12 +175,13 @@ int main(void)
         vdp_reg(4, (b ? NT1 : NT0) >> 13);
         vb = 1;
         svp_wait();
-        frames++;
-        if (vbl_total - vbl_base >= rate) {
-            uint32_t el = vbl_total - vbl_base;
-            fps_text((unsigned)((frames * rate * 10u + el / 2u) / el));
-            frames = 0; vbl_base = vbl_total;
+        frames++; shown++;
+        if (vbl_count - vbl_base >= rate) {
+            uint32_t el = vbl_count - vbl_base;
+            fps10 = (unsigned)((frames * rate * 10u + el / 2u) / el);
+            frames = 0; vbl_base = vbl_count;
         }
+        status_text(fps10, shown);
         k++;
         if (k == 0xFFFFu) k = 1;            /* the command k + 1 is never 0: a write of XST = 0 does not set the SSP's
                                                command flag; 1 has the parity of 0xFFFF */
